@@ -1,0 +1,24 @@
+[project]
+name = "firecode-rag"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "chromadb>=1.5.9",
+    "dotenv>=0.9.9",
+    "langchain>=1.4.7",
+    "langchain-chroma>=1.1.0",
+    "langchain-community>=0.4.2",
+    "langchain-core>=1.7.1",
+    "langchain-experimental>=0.4.2",
+    "langchain-openai>=1.7.3",
+    "langgraph>=1.2.18",
+    "pypdf>=6.21.4",
+    "rank-bm25>=0.2.2",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.4",
+]

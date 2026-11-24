@@ -3,12 +3,15 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
+from langchain_classic.retrievers import EnsembleRetriever
 from langchain_community.document_loaders import PyPDFLoader
+from langchain_community.retrievers import BM25Retriever
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_core.documents import Document
 from langchain_openai import OpenAIEmbeddings, ChatOpenAI
 from langchain_chroma import Chroma
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import RunnablePassthrough
+from langchain_core.runnables import RunnablePassthrough, RunnableLambda
 from langchain.chat_models import init_chat_model
 from typing import List
 from schemas import RAGResponse
@@ -83,14 +86,83 @@ def load_vectorstore():
     )
 
 
-def ask_question(vectorstore, question: str):
-    """Retrieve relevant chunks and answer using the LLM."""
+def create_hybrid_retriever(vectorstore):
+    """Create a hybrid retriever using vector search and BM25."""
 
-    retriever = vectorstore.as_retriever(
+    # 1. Vector retriever
+    vector_retriever = vectorstore.as_retriever(
         search_kwargs={"k": 5}
     )
 
-    llm = init_chat_model(model="gpt-4o-mini", temperature=0.2)
+    print("Vector retriever ready")
+
+    # 2. Load all PDF chunks from ChromaDB
+    collection_data = vectorstore.get(
+        include=["documents", "metadatas"]
+    )
+
+    # 3. Reconstruct LangChain Documents
+    documents = [
+        Document(
+            page_content=text,
+            metadata={
+                **(metadata or {}),
+                "chunk_id": chunk_id,
+            },
+            id=chunk_id,
+        )
+        for chunk_id, text, metadata in zip(
+            collection_data["ids"],
+            collection_data["documents"],
+            collection_data["metadatas"],
+        )
+        if text is not None
+    ]
+
+    if not documents:
+        raise ValueError("No documents found in ChromaDB")
+
+    # 4. BM25 retriever
+    bm25_retriever = BM25Retriever.from_documents(
+        documents,
+        k=5
+    )
+
+    print("BM25 retriever ready")
+
+    # 5. Combine with Reciprocal Rank Fusion
+    hybrid_retriever = EnsembleRetriever(
+        retrievers=[
+            vector_retriever,
+            bm25_retriever
+        ],
+        weights=[0.5, 0.5],
+        c=60,
+    )
+
+    print("Hybrid retriever ready")
+
+    return hybrid_retriever
+
+
+def format_docs(docs):
+    """Format retrieved documents with page citations."""
+
+    return "\n\n".join(
+        f"""Source: {doc.metadata.get('source', 'unknown')}
+Page: {doc.metadata.get('page', 0) + 1}
+Content: {doc.page_content}"""
+        for doc in docs
+    )
+
+
+def create_rag_chain(hybrid_retriever):
+    """Initialize the RAG chain once."""
+
+    llm = init_chat_model(
+        model="gpt-4o-mini",
+        temperature=0.2
+    )
 
     structured_llm = llm.with_structured_output(RAGResponse)
 
@@ -118,32 +190,37 @@ def ask_question(vectorstore, question: str):
         ("human", "{question}"),
     ])
 
-    def format_docs(docs):
-        return "\n\n".join(
-            f"""Source: {doc.metadata.get('source', 'unknown')}
-Page: {doc.metadata.get('page', 0) + 1}
-Content: {doc.page_content}"""
-            for doc in docs
-        )
+    # Limit the final context to 5 documents after RRF
+    top_five = RunnableLambda(lambda docs: docs[:5])
 
     rag_chain = (
-        {"context": retriever | format_docs, "question": RunnablePassthrough()}
+        {
+            "context": hybrid_retriever | top_five | format_docs,
+            "question": RunnablePassthrough()
+        }
         | prompt
         | structured_llm
     )
 
-    print("Fire Code of the Philippines RAG\n")
-    result = rag_chain.invoke(
-        question)
+    return rag_chain
 
-    print(f"Answer: {result.answer}")
+
+def ask_question(rag_chain, question: str):
+    """Invoke the existing RAG chain."""
+
+    result = rag_chain.invoke(question)
+
+    print(f"\nAnswer: {result.answer}")
     print("-" * 50)
     print(f"Confidence: {result.confidence}")
+
     for source in result.sources_used:
         print(f"Source: {source.source}")
         print(f"Page: {source.page_number}")
         print(f"Excerpt: {source.excerpt}")
         print("-" * 50)
+
+    return result
 
 
 def main():
@@ -153,7 +230,7 @@ def main():
     print("Fire Code RAG System")
     print("--------------------")
 
-    # Check for existing collection before deciding to ingest.
+    # 1. Load or ingest PDF
     if Path(CHROMA_PATH, "chroma.sqlite3").exists():
         print("Found existing ChromaDB storage.")
         vectorstore = load_vectorstore()
@@ -165,14 +242,23 @@ def main():
 
     print(f"\nStored chunks: {vectorstore._collection.count()}")
 
+    # 2. Create hybrid retriever ONCE
+    hybrid_retriever = create_hybrid_retriever(vectorstore)
+
+    # 3. Create RAG chain ONCE
+    rag_chain = create_rag_chain(hybrid_retriever)
+
+    # 4. Question loop
     while True:
-        question = input("\nAsk a question (or type 'exit'): ").strip()
+        question = input(
+            "\nAsk a question (or type 'exit'): "
+        ).strip()
 
         if question.lower() in ("exit", "quit"):
             break
 
         if question:
-            ask_question(vectorstore, question)
+            ask_question(rag_chain, question)
 
 
 if __name__ == "__main__":

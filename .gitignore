@@ -43,3 +43,7 @@ Thumbs.db
 dist/
 build/
 *.egg-info/
+
+# Personal agent configuration
+AGENTS.md
+.agents/

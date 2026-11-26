@@ -254,10 +254,14 @@ def main():
             "\nAsk a question (or type 'exit'): "
         ).strip()
 
+        if question.lower() in {"hi", "hello", "hey"}:
+            print(
+                "\nAnswer: Hello! Ask me anything about the Fire Code of the Philippines.")
+
         if question.lower() in ("exit", "quit"):
             break
 
-        if question:
+        else:
             ask_question(rag_chain, question)
 
 

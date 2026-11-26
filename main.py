@@ -257,12 +257,12 @@ def main():
         if question.lower() in {"hi", "hello", "hey"}:
             print(
                 "\nAnswer: Hello! Ask me anything about the Fire Code of the Philippines.")
+            continue
 
         if question.lower() in ("exit", "quit"):
             break
 
-        else:
-            ask_question(rag_chain, question)
+        ask_question(rag_chain, question)
 
 
 if __name__ == "__main__":

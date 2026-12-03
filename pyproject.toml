@@ -1,8 +1,10 @@
 [project]
+
 name = "firecode-rag"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
     "chromadb>=1.5.9",

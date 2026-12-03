@@ -93,13 +93,13 @@ Ask a question (or type 'exit'): How should exits be maintained?
 
 The following variables are supported in `.env`:
 
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `OPENAI_API_KEY` | Yes | Embeddings and answer generation |
-| `LANGSMITH_TRACING` | No | Enables LangSmith tracing |
-| `LANGSMITH_API_KEY` | No | Authenticates with LangSmith |
-| `LANGSMITH_ENDPOINT` | No | Overrides the LangSmith endpoint |
-| `LANGSMITH_PROJECT` | No | Selects the LangSmith project |
+| Variable             | Required | Purpose                          |
+| -------------------- | -------- | -------------------------------- |
+| `OPENAI_API_KEY`     | Yes      | Embeddings and answer generation |
+| `LANGSMITH_TRACING`  | No       | Enables LangSmith tracing        |
+| `LANGSMITH_API_KEY`  | No       | Authenticates with LangSmith     |
+| `LANGSMITH_ENDPOINT` | No       | Overrides the LangSmith endpoint |
+| `LANGSMITH_PROJECT`  | No       | Selects the LangSmith project    |
 
 Never commit `.env` or API credentials.
 
@@ -136,10 +136,18 @@ uv run ruff check .
 
 ## Source and licensing
 
-The source document is the *2019 Revised Implementing Rules and Regulations of
-Republic Act No. 9514*, published by the Philippine Bureau of Fire Protection.
+The source document is the _2019 Revised Implementing Rules and Regulations of
+Republic Act No. 9514_, published by the Philippine Bureau of Fire Protection.
 Its terms are separate from the software's license. It is not included in this
 repository; users download their own copy from the official BFP link above.
 
 Before publishing this repository, add a software `LICENSE` covering the source
 code.
+
+## License
+
+The source code is available under the [MIT License](LICENSE).
+
+The Fire Code document is not included in this repository and is not covered
+by the software license. Users download it separately from the official Bureau
+of Fire Protection source.

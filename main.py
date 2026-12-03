@@ -149,21 +149,23 @@ def create_rag_chain(hybrid_retriever):
         [
             (
                 "system",
-                "You are an assistant specializing in the Fire Code "
-                "of the Philippines. Answer using only the provided "
-                "context. If the context does not contain the answer, "
-                "say you cannot determine it from the retrieved text.\n\n"
-                "Citation Instructions:\n"
-                "1. Cite only retrieved documents that directly support your answer.\n"
-                "2. For each citation, provide the source document filename, "
-                "exact page number, and supporting excerpt.\n"
-                "3. Copy supporting excerpts directly from the retrieved context.\n"
-                "4. Do not invent sources, page numbers, or excerpts.\n"
-                "5. If multiple pages support the answer, include each "
-                "relevant page as a separate citation.\n"
-                "6. Set confidence to high, medium, or low based on "
-                "how well the retrieved context supports the answer.\n\n"
-                "Context:\n{context}",
+                (
+                    "You are an assistant specializing in the Fire Code "
+                    "of the Philippines. Answer using only the provided "
+                    "context. If the context does not contain the answer, "
+                    "say you cannot determine it from the retrieved text.\n\n"
+                    "Citation Instructions:\n"
+                    "1. Cite only retrieved documents that directly support your answer.\n"
+                    "2. For each citation, provide the source document filename, "
+                    "exact page number, and supporting excerpt.\n"
+                    "3. Copy supporting excerpts directly from the retrieved context.\n"
+                    "4. Do not invent sources, page numbers, or excerpts.\n"
+                    "5. If multiple pages support the answer, include each "
+                    "relevant page as a separate citation.\n"
+                    "6. Set confidence to high, medium, or low based on "
+                    "how well the retrieved context supports the answer.\n\n"
+                    "Context:\n{context}"
+                ),
             ),
             ("human", "{question}"),
         ]
@@ -230,6 +232,9 @@ def main():
     # 4. Question loop
     while True:
         question = input("\nAsk a question (or type 'exit'): ").strip()
+
+        if not question:
+            continue
 
         if question.lower() in {"hi", "hello", "hey"}:
             print(

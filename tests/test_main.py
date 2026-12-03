@@ -91,8 +91,67 @@ class VectorstoreTests(unittest.TestCase):
         )
 
 
-class AskQuestionTests(unittest.TestCase):
-    def test_ask_question_formats_retrieved_context_and_prints_structured_result(self):
+class HybridRetrieverTests(unittest.TestCase):
+    def test_create_hybrid_retriever_combines_vector_and_bm25(self):
+        vectorstore = MagicMock()
+        vector_retriever = object()
+        bm25_retriever = object()
+        hybrid_retriever = object()
+        vectorstore.as_retriever.return_value = vector_retriever
+        vectorstore.get.return_value = {
+            "ids": ["chunk-1", "chunk-2"],
+            "documents": ["Exits must remain unobstructed.", None],
+            "metadatas": [{"page": 4}, None],
+        }
+
+        with (
+            patch.object(
+                main.BM25Retriever,
+                "from_documents",
+                return_value=bm25_retriever,
+            ) as create_bm25,
+            patch.object(
+                main,
+                "EnsembleRetriever",
+                return_value=hybrid_retriever,
+            ) as create_ensemble,
+            redirect_stdout(StringIO()),
+        ):
+            result = main.create_hybrid_retriever(vectorstore)
+
+        self.assertIs(result, hybrid_retriever)
+        vectorstore.as_retriever.assert_called_once_with(search_kwargs={"k": 5})
+        vectorstore.get.assert_called_once_with(include=["documents", "metadatas"])
+
+        documents = create_bm25.call_args.args[0]
+        self.assertEqual(len(documents), 1)
+        self.assertEqual(documents[0].page_content, "Exits must remain unobstructed.")
+        self.assertEqual(documents[0].metadata, {"page": 4, "chunk_id": "chunk-1"})
+        self.assertEqual(documents[0].id, "chunk-1")
+        create_bm25.assert_called_once_with(documents, k=5)
+        create_ensemble.assert_called_once_with(
+            retrievers=[vector_retriever, bm25_retriever],
+            weights=[0.5, 0.5],
+            c=60,
+        )
+
+    def test_create_hybrid_retriever_rejects_empty_collection(self):
+        vectorstore = MagicMock()
+        vectorstore.get.return_value = {
+            "ids": [],
+            "documents": [],
+            "metadatas": [],
+        }
+
+        with (
+            redirect_stdout(StringIO()),
+            self.assertRaisesRegex(ValueError, "No documents found"),
+        ):
+            main.create_hybrid_retriever(vectorstore)
+
+
+class RagChainTests(unittest.TestCase):
+    def test_create_rag_chain_formats_context_and_returns_structured_result(self):
         documents = [
             Document(
                 page_content="Exits must remain unobstructed.",
@@ -100,10 +159,7 @@ class AskQuestionTests(unittest.TestCase):
             ),
             Document(page_content="A second supporting passage.", metadata={}),
         ]
-        vectorstore = MagicMock()
-        vectorstore.as_retriever.return_value = RunnableLambda(
-            lambda question: documents
-        )
+        hybrid_retriever = RunnableLambda(lambda question: documents)
         captured = {}
 
         def answer(prompt_value):
@@ -124,14 +180,11 @@ class AskQuestionTests(unittest.TestCase):
         llm = MagicMock()
         llm.with_structured_output.return_value = structured_llm
 
-        output = StringIO()
-        with (
-            patch.object(main, "init_chat_model", return_value=llm) as init_model,
-            redirect_stdout(output),
-        ):
-            main.ask_question(vectorstore, "How should exits be maintained?")
+        with patch.object(main, "init_chat_model", return_value=llm) as init_model:
+            rag_chain = main.create_rag_chain(hybrid_retriever)
+            result = rag_chain.invoke("How should exits be maintained?")
 
-        vectorstore.as_retriever.assert_called_once_with(search_kwargs={"k": 5})
+        self.assertEqual(result.answer, "Keep exits clear.")
         init_model.assert_called_once_with(model="gpt-4o-mini", temperature=0.2)
         llm.with_structured_output.assert_called_once_with(RAGResponse)
 
@@ -143,6 +196,32 @@ class AskQuestionTests(unittest.TestCase):
         self.assertIn("Source: unknown", messages[0].content)
         self.assertIn("Page: 1", messages[0].content)
 
+
+class AskQuestionTests(unittest.TestCase):
+    def test_ask_question_invokes_chain_and_prints_structured_result(self):
+        result = RAGResponse(
+            answer="Keep exits clear.",
+            confidence="high",
+            sources_used=[
+                SourceCitation(
+                    source="fire-code.pdf",
+                    page_number=5,
+                    excerpt="Exits must remain unobstructed.",
+                )
+            ],
+        )
+        rag_chain = MagicMock()
+        rag_chain.invoke.return_value = result
+        output = StringIO()
+
+        with redirect_stdout(output):
+            returned = main.ask_question(
+                rag_chain,
+                "How should exits be maintained?",
+            )
+
+        self.assertIs(returned, result)
+        rag_chain.invoke.assert_called_once_with("How should exits be maintained?")
         rendered = output.getvalue()
         self.assertIn("Answer: Keep exits clear.", rendered)
         self.assertIn("Confidence: high", rendered)
@@ -167,6 +246,8 @@ class MainCliTests(unittest.TestCase):
     def test_main_reuses_a_nonempty_collection_and_asks_nonblank_questions(self):
         vectorstore = MagicMock()
         vectorstore._collection.count.return_value = 7
+        hybrid_retriever = object()
+        rag_chain = object()
 
         with tempfile.TemporaryDirectory() as temp_dir:
             Path(temp_dir, "chroma.sqlite3").touch()
@@ -178,6 +259,16 @@ class MainCliTests(unittest.TestCase):
                     main, "load_vectorstore", return_value=vectorstore
                 ) as load,
                 patch.object(main, "ingest_pdf") as ingest,
+                patch.object(
+                    main,
+                    "create_hybrid_retriever",
+                    return_value=hybrid_retriever,
+                ) as create_hybrid,
+                patch.object(
+                    main,
+                    "create_rag_chain",
+                    return_value=rag_chain,
+                ) as create_chain,
                 patch.object(main, "ask_question") as ask,
                 patch(
                     "builtins.input", side_effect=["  ", " What is required? ", "quit"]
@@ -188,13 +279,17 @@ class MainCliTests(unittest.TestCase):
 
         load.assert_called_once_with()
         ingest.assert_not_called()
-        ask.assert_called_once_with(vectorstore, "What is required?")
+        create_hybrid.assert_called_once_with(vectorstore)
+        create_chain.assert_called_once_with(hybrid_retriever)
+        ask.assert_called_once_with(rag_chain, "What is required?")
 
     def test_main_reingests_when_the_persisted_collection_is_empty(self):
         empty_vectorstore = MagicMock()
         empty_vectorstore._collection.count.return_value = 0
         populated_vectorstore = MagicMock()
         populated_vectorstore._collection.count.return_value = 12
+        hybrid_retriever = object()
+        rag_chain = object()
 
         with tempfile.TemporaryDirectory() as temp_dir:
             Path(temp_dir, "chroma.sqlite3").touch()
@@ -208,6 +303,16 @@ class MainCliTests(unittest.TestCase):
                 patch.object(
                     main, "ingest_pdf", return_value=populated_vectorstore
                 ) as ingest,
+                patch.object(
+                    main,
+                    "create_hybrid_retriever",
+                    return_value=hybrid_retriever,
+                ) as create_hybrid,
+                patch.object(
+                    main,
+                    "create_rag_chain",
+                    return_value=rag_chain,
+                ) as create_chain,
                 patch("builtins.input", return_value="exit"),
                 redirect_stdout(StringIO()),
             ):
@@ -215,10 +320,14 @@ class MainCliTests(unittest.TestCase):
 
         load.assert_called_once_with()
         ingest.assert_called_once_with()
+        create_hybrid.assert_called_once_with(populated_vectorstore)
+        create_chain.assert_called_once_with(hybrid_retriever)
 
     def test_main_ingests_when_persistent_storage_does_not_exist(self):
         vectorstore = MagicMock()
         vectorstore._collection.count.return_value = 12
+        hybrid_retriever = object()
+        rag_chain = object()
 
         with (
             tempfile.TemporaryDirectory() as temp_dir,
@@ -226,6 +335,16 @@ class MainCliTests(unittest.TestCase):
             patch.object(main, "CHROMA_PATH", temp_dir),
             patch.object(main, "load_vectorstore") as load,
             patch.object(main, "ingest_pdf", return_value=vectorstore) as ingest,
+            patch.object(
+                main,
+                "create_hybrid_retriever",
+                return_value=hybrid_retriever,
+            ) as create_hybrid,
+            patch.object(
+                main,
+                "create_rag_chain",
+                return_value=rag_chain,
+            ) as create_chain,
             patch("builtins.input", return_value="exit"),
             redirect_stdout(StringIO()),
         ):
@@ -233,6 +352,29 @@ class MainCliTests(unittest.TestCase):
 
         load.assert_not_called()
         ingest.assert_called_once_with()
+        create_hybrid.assert_called_once_with(vectorstore)
+        create_chain.assert_called_once_with(hybrid_retriever)
+
+    def test_main_handles_greeting_without_invoking_rag_chain(self):
+        vectorstore = MagicMock()
+        vectorstore._collection.count.return_value = 12
+        rag_chain = object()
+
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            patch.dict(os.environ, {"OPENAI_API_KEY": "test-key"}, clear=True),
+            patch.object(main, "CHROMA_PATH", temp_dir),
+            patch.object(main, "ingest_pdf", return_value=vectorstore),
+            patch.object(main, "create_hybrid_retriever", return_value=object()),
+            patch.object(main, "create_rag_chain", return_value=rag_chain),
+            patch.object(main, "ask_question") as ask,
+            patch("builtins.input", side_effect=["hello", "quit"]),
+            redirect_stdout(StringIO()) as output,
+        ):
+            main.main()
+
+        ask.assert_not_called()
+        self.assertIn("Hello!", output.getvalue())
 
 
 if __name__ == "__main__":

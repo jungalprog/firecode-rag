@@ -2,7 +2,7 @@
 
 name = "firecode-rag"
 version = "0.1.0"
-description = "Add your description here"
+description = "A hybrid-search RAG system for grounded document question answering with source citations"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"

@@ -174,10 +174,14 @@ class MainCliTests(unittest.TestCase):
             with (
                 patch.dict(os.environ, {"OPENAI_API_KEY": "test-key"}, clear=True),
                 patch.object(main, "CHROMA_PATH", temp_dir),
-                patch.object(main, "load_vectorstore", return_value=vectorstore) as load,
+                patch.object(
+                    main, "load_vectorstore", return_value=vectorstore
+                ) as load,
                 patch.object(main, "ingest_pdf") as ingest,
                 patch.object(main, "ask_question") as ask,
-                patch("builtins.input", side_effect=["  ", " What is required? ", "quit"]),
+                patch(
+                    "builtins.input", side_effect=["  ", " What is required? ", "quit"]
+                ),
                 redirect_stdout(StringIO()),
             ):
                 main.main()

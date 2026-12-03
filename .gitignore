@@ -29,6 +29,7 @@ chroma_db/
 # Local data and generated files
 logs/
 *.log
+/data/fire-code.pdf
 data/private/
 data/raw/
 uploads/

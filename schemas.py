@@ -1,6 +1,5 @@
 
 from pydantic import BaseModel, Field
-from typing import List
 
 
 class SourceCitation(BaseModel):
@@ -16,6 +15,6 @@ class RAGResponse(BaseModel):
 
     answer: str = Field(description="The answer to the question")
     confidence: str = Field(description="high, medium, or low")
-    sources_used: List[SourceCitation] = Field(
+    sources_used: list[SourceCitation] = Field(
         description="Sources that directly support the answer"
     )

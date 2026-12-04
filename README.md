@@ -42,7 +42,7 @@ Question -> vector search + BM25 -> rank fusion -> top passages
 1. Clone the repository and install the locked dependencies:
 
    ```bash
-   git clone <repository-url>
+   git clone https://github.com/jungalprog/firecode-rag.git
    cd firecode-rag
    uv sync --locked
    ```
@@ -134,20 +134,11 @@ uv run ruff check .
   interactive terminal interface.
 - Regulations may change after the bundled or downloaded edition was issued.
 
-## Source and licensing
+## License and source document
+
+The source code is available under the [MIT License](LICENSE).
 
 The source document is the _2019 Revised Implementing Rules and Regulations of
 Republic Act No. 9514_, published by the Philippine Bureau of Fire Protection.
 Its terms are separate from the software's license. It is not included in this
 repository; users download their own copy from the official BFP link above.
-
-Before publishing this repository, add a software `LICENSE` covering the source
-code.
-
-## License
-
-The source code is available under the [MIT License](LICENSE).
-
-The Fire Code document is not included in this repository and is not covered
-by the software license. Users download it separately from the official Bureau
-of Fire Protection source.
